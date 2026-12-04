@@ -774,16 +774,17 @@ app.whenReady().then(async () => {
 
   await test("Si una pestaña falla, muestra el aviso y se recupera al volver a cargar", async () => {
     // Pestaña propia en otro origen (localhost): su proceso no lo comparte ninguna otra pestaña,
-    // así la falla forzada no afecta a las pruebas siguientes. En servidores lentos (GitHub Actions)
-    // el proceso puede tardar en terminar de caerse: se espera hasta 60 s.
+    // así la falla no afecta a las pruebas siguientes.
     const crashUrl = BASE.replace("127.0.0.1", "localhost") + "/page/crash";
     const victim = win.createTab({ url: crashUrl, active: true });
     await loaded(victim, "/page/crash");
     const pid = victim.webContents.getOSProcessId();
     const gone = new Promise(resolve => victim.webContents.once("render-process-gone", resolve));
-    victim.webContents.forcefullyCrashRenderer();
-    await Promise.race([gone, wait(60000)]);
-    await waitFor(() => victim.crashed, "falla detectada", 60000);
+    // Se mata el proceso (como cuando el sistema lo cierra por falta de memoria). forcefullyCrashRenderer
+    // en GitHub Actions tarda minutos en caerse por el manejo de volcados de Chromium.
+    process.kill(pid, "SIGKILL");
+    await Promise.race([gone, wait(30000)]);
+    await waitFor(() => victim.crashed, "falla detectada", 30000);
     await waitFor(() => evalIn(win.webContents, `!document.getElementById("sadtab").hidden`), "aviso visible");
     await evalIn(win.webContents, `document.getElementById("sad-reload").click()`);
     await waitFor(() => !victim.crashed && victim.title.startsWith("Página"), "recuperada", 20000);
