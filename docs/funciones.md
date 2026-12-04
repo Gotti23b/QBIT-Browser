@@ -101,7 +101,7 @@ de la tienda (`Extensions\`); no se mezclan.
 ```
 npm test            # 57 pruebas del navegador
 npm run test:signin # 11 pruebas del inicio de sesión de Google
-npm run test:app    # 18 pruebas de la app independiente
+npm run test:app    # 28 pruebas de la app independiente
 ```
 
 Son 57 pruebas de punta a punta que abren el navegador real y usan su interfaz. En Linux se

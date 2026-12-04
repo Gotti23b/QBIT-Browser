@@ -25,7 +25,8 @@ app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
 function urlsFromArgv(argv, cwd = process.cwd()) {
   const args = argv.slice(app.isPackaged ? 1 : 2);
   const single = args.indexOf("--single-argument");
-  const raw = single >= 0 ? [args.slice(single + 1).join(" ")] : args.filter(a => a && !a.startsWith("-"));
+  // En desarrollo ("electron . <dirección>") la carpeta de la app también llega como argumento.
+  const raw = single >= 0 ? [args.slice(single + 1).join(" ")] : args.filter(a => a && !a.startsWith("-") && (app.isPackaged || path.resolve(cwd, a) !== ROOT));
   const urls = [];
   for (const item of raw) {
     const value = String(item || "").trim().replace(/^"(.*)"$/, "$1");
@@ -84,9 +85,18 @@ function start() {
   app.on("second-instance", (_event, argv, cwd) => { void openUrls(urlsFromArgv(argv, cwd)).catch(error => console.error(error)); });
   app.on("window-all-closed", () => app.quit());
 
+  let control = null;
+  app.on("will-quit", () => control?.stop());
+
   app.whenReady().then(async () => {
     protocol.handle("qbit", request => browser.serveInternal(request));
     await browser.init();
+    // QBIT Desktop se conecta acá para que el agente del chat maneje esta app (ver control.cjs).
+    try {
+      const { startControlServer } = require("./control.cjs");
+      control = startControlServer({ browser, dataDir: app.getPath("userData"), version: app.getVersion() });
+      await control.ready;
+    } catch (error) { console.error("No se pudo iniciar el control desde QBIT:", error); }
     await openUrls(urlsFromArgv(process.argv));
     if (app.isPackaged && autoUpdater) {
       autoUpdater.autoDownload = true;

@@ -24,6 +24,7 @@ app.whenReady().then(async () => {
     const ex = ["electron", "app"];
     check("Dirección como argumento", JSON.stringify(urlsFromArgv([...ex, "https://example.com/a"])) === '["https://example.com/a"]');
     check("--single-argument conserva espacios y no toma opciones", JSON.stringify(urlsFromArgv([...ex, "--single-argument", "https://e.com/a b", "--inspect"])) === '["https://e.com/a b --inspect"]');
+    check("En desarrollo no abre la carpeta de la app", urlsFromArgv(["electron", "--disable-setuid-sandbox", ".", "https://e.com/"], path.join(__dirname, "..")).join() === "https://e.com/");
     check("Ignora opciones sueltas", urlsFromArgv([...ex, "--foo", "--bar=1"]).length === 0);
     const local = urlsFromArgv([...ex, "archivo local.html"], TMP)[0] || "";
     check("Archivo local → file://", local.startsWith("file://") && local.includes("archivo%20local.html"), local);
@@ -43,6 +44,29 @@ app.whenReady().then(async () => {
     app.emit("second-instance", {}, ["electron", "app", "archivo local.html"], TMP);
     await waitFor(() => titles().includes("Archivo local"), "archivo local");
     check("Abrir un archivo .html (Abrir con / doble clic)", true);
+
+    // Control desde QBIT Desktop (agente del chat): control.json + WebSocket con clave.
+    const WebSocket = require("ws");
+    const controlFile = path.join(TMP, "data", "control.json");
+    const ctl = await waitFor(() => fs.existsSync(controlFile) && JSON.parse(fs.readFileSync(controlFile, "utf8")), "control.json");
+    check("Publica el puerto de control para QBIT (control.json)", ctl.port > 0 && ctl.token.length === 64 && ctl.pid === process.pid);
+    const tryConnect = headers => new Promise(resolve => { const ws = new WebSocket("ws://127.0.0.1:" + ctl.port + "/qbit-control", { headers }); ws.once("open", () => resolve(ws)); ws.once("error", () => resolve(null)); ws.once("unexpected-response", () => resolve(null)); });
+    check("Rechaza conexiones sin la clave", (await tryConnect({ "x-qbit-token": "x".repeat(64) })) === null);
+    check("Rechaza conexiones desde páginas web (Origin)", (await tryConnect({ "x-qbit-token": ctl.token, origin: "https://malicioso.example" })) === null);
+    const ws = await tryConnect({ "x-qbit-token": ctl.token });
+    check("QBIT se conecta con la clave", !!ws);
+    let seq = 0;
+    const request = (type, payload) => new Promise(resolve => { const id = "t" + (++seq); const on = raw => { const m = JSON.parse(String(raw)); if (m.id === id) { ws.off("message", on); resolve(m); } }; ws.on("message", on); ws.send(JSON.stringify({ id, type, payload })); });
+    const tabs = await request("action", { action: "list_tabs" });
+    check("El agente lista las pestañas de la app", tabs.ok && /\/inicial/.test(tabs.result.message) && /\/segunda/.test(tabs.result.message), JSON.stringify(tabs).slice(0, 200));
+    const nav = await request("action", { action: "new_tab", url: "http://127.0.0.1:" + PORT + "/agente" });
+    await waitFor(() => titles().includes("Pagina /agente"), "pestaña del agente");
+    check("El agente abre y navega pestañas en la app", nav.ok);
+    const ai = await request("ask_ai", { message: "hola" });
+    check("Consulta de IA sin pestaña de IA: responde vacío (QBIT sigue con el conector)", ai.ok && !ai.result);
+    const bad = await request("borrar_todo", {});
+    check("Acciones desconocidas se rechazan", bad.ok === false);
+    ws.close();
 
     // Páginas internas: información de la app independiente.
     const tabWc = webContents.getAllWebContents().find(w => w.getTitle() === "Pagina /segunda");
@@ -74,6 +98,7 @@ app.whenReady().then(async () => {
   setTimeout(() => { if (!quit) { check("Cerrar la última ventana cierra la app", false, BrowserWindow.getAllWindows().map(w => (w.isDestroyed() ? "x" : w.getTitle() + "/" + w.isVisible())).join(", ")); finish(); } }, 5000);
   function finish() {
     if (quit && !results.some(r => r.name.startsWith("Cerrar"))) check("Cerrar la última ventana cierra la app", true);
+    check("Al cerrar se borra control.json", !fs.existsSync(path.join(TMP, "data", "control.json")));
     const passed = results.filter(r => r.ok).length;
     console.log("RESULTS:" + JSON.stringify({ passed, failed: results.length - passed, total: results.length, results }));
     server.close();

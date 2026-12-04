@@ -11,6 +11,10 @@ Navegador de QBIT basado en Chromium (Electron), con extensiones de la Chrome We
   llega a los dos.
 - **IA de QBIT**: la extensión QBIT viene integrada y se conecta sola al conector de QBIT Desktop
   (puerto 17614), para que el chat de QBIT pueda consultar la IA abierta en el navegador.
+- **QBIT Desktop la usa sola**: si QBIT Browser está instalado, QBIT abre esta app (botón Navegador,
+  accesos rápidos, HTML del Workspace) en vez de su navegador interno, y el agente de IA del chat
+  maneja sus pestañas (la abre si está cerrada). La conexión es local: `app/control.cjs` escucha solo
+  en 127.0.0.1 y exige la clave que guarda en `control.json`, dentro de la carpeta de datos de la app.
 
 Descarga: [última versión](https://github.com/Gotti23b/QBIT-Browser/releases/latest).
 
@@ -20,6 +24,7 @@ Descarga: [última versión](https://github.com/Gotti23b/QBIT-Browser/releases/l
 | --- | --- |
 | `src/` | El navegador (pestañas, menús, descargas, extensiones, permisos, IA, páginas internas) |
 | `app/main.cjs` | La app independiente: argumentos, instancia única, actualizaciones, predeterminado |
+| `app/control.cjs` | Control desde QBIT Desktop (agente del chat y consultas de IA) |
 | `build/installer.nsh` | Registro en Windows como navegador (vínculos http/https y archivos .html/.pdf) |
 | `assets/` | Ícono (`qbit-browser.svg`, y el `.ico`/`.png` que genera `npm run icons`) |
 | `tests/` | Pruebas de punta a punta |
