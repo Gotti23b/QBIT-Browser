@@ -773,13 +773,25 @@ app.whenReady().then(async () => {
   });
 
   await test("Si una pestaña falla, muestra el aviso y se recupera al volver a cargar", async () => {
-    tab.webContents.forcefullyCrashRenderer();
-    await waitFor(() => tab.crashed, "falla detectada");
+    // Pestaña propia en otro origen (localhost): su proceso no lo comparte ninguna otra pestaña,
+    // así la falla forzada no afecta a las pruebas siguientes. En servidores lentos (GitHub Actions)
+    // el proceso puede tardar en terminar de caerse: se espera hasta 60 s.
+    const crashUrl = BASE.replace("127.0.0.1", "localhost") + "/page/crash";
+    const victim = win.createTab({ url: crashUrl, active: true });
+    await loaded(victim, "/page/crash");
+    const pid = victim.webContents.getOSProcessId();
+    const gone = new Promise(resolve => victim.webContents.once("render-process-gone", resolve));
+    victim.webContents.forcefullyCrashRenderer();
+    await Promise.race([gone, wait(60000)]);
+    await waitFor(() => victim.crashed, "falla detectada", 60000);
     await waitFor(() => evalIn(win.webContents, `!document.getElementById("sadtab").hidden`), "aviso visible");
     await evalIn(win.webContents, `document.getElementById("sad-reload").click()`);
-    await waitFor(() => !tab.crashed && tab.title === "Autenticado" || tab.title.startsWith("Página") || tab.title === "No autorizado", "recuperada", 10000);
-    await loaded(tab);
+    await waitFor(() => !victim.crashed && victim.title.startsWith("Página"), "recuperada", 20000);
+    await loaded(victim);
     await waitFor(() => evalIn(win.webContents, `document.getElementById("sadtab").hidden`), "aviso oculto");
+    if (victim.webContents.getOSProcessId() === pid) throw new Error("No se creó un proceso nuevo");
+    b.closeTab(victim);
+    win.activate(tab);
   });
 
   // 12. Extensiones ───────────────────────────────────────────────────────────
