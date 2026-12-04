@@ -1,0 +1,64 @@
+name: QBIT Browser para Windows
+# Push a main → pruebas en Linux, instalador de Windows y publicación de la actualización
+# (Release v<version de package.json>). Si no cambiaste "version", arma pero no publica nada nuevo.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write  # necesario para publicar el Release con la actualización
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Extensión QBIT (desde Gotti23b/QBIT)
+        run: node scripts/fetch-extension.cjs
+      - run: npm run check
+      - name: Pantalla virtual y sandbox de Chromium
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Pruebas del navegador
+        run: npm test
+      - name: Pruebas del inicio de sesión de Google
+        run: npm run test:signin
+      - name: Pruebas de la app independiente
+        run: npm run test:app
+  build:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # Sin cache: npm, porque el repo no guarda package-lock.json.
+      - run: npm install
+      - name: Extensión QBIT (desde Gotti23b/QBIT)
+        run: node scripts/fetch-extension.cjs
+      - name: Íconos
+        run: npm run icons
+      - run: npm run check
+      - name: Instalador (sin publicar)
+        if: github.ref != 'refs/heads/main' || github.event_name == 'pull_request'
+        run: npm run dist
+      - name: Instalador y publicación (actualización automática)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QBIT-Browser-Windows-Installer
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 14

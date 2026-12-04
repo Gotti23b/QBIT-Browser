@@ -1,0 +1,55 @@
+{
+  "name": "qbit-browser",
+  "version": "1.0.0",
+  "description": "QBIT Browser: navegador de QBIT con extensiones de Chrome Web Store y la IA de QBIT",
+  "license": "UNLICENSED",
+  "main": "app/main.cjs",
+  "repository": { "type": "git", "url": "https://github.com/Gotti23b/QBIT-Browser" },
+  "files": ["src/", "app/", "assets/", "build/"],
+  "scripts": {
+    "start": "electron .",
+    "extension": "node scripts/fetch-extension.cjs",
+    "icons": "node scripts/make-icons.cjs",
+    "check": "node scripts/check.cjs",
+    "test": "node tests/run.cjs",
+    "test:signin": "node tests/run.cjs --signin",
+    "test:app": "node tests/run.cjs --app",
+    "dist": "electron-builder --win nsis --x64 --publish never",
+    "release": "electron-builder --win nsis --x64 --publish always"
+  },
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0",
+    "electron-chrome-web-store": "0.13.0",
+    "electron-updater": "^6.3.9",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^25.1.8",
+    "sharp": "^0.34.2"
+  },
+  "build": {
+    "appId": "com.gotti23b.qbitbrowser",
+    "productName": "QBIT Browser",
+    "executableName": "QBIT Browser",
+    "directories": { "output": "dist" },
+    "files": ["app/**/*", "src/**/*", "assets/**/*", "package.json"],
+    "extraResources": [{ "from": "extension", "to": "browser-extension", "filter": ["**/*"] }],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "assets/qbit-browser.ico",
+      "artifactName": "QBIT-Browser-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "QBIT Browser",
+      "installerIcon": "assets/qbit-browser.ico",
+      "uninstallerIcon": "assets/qbit-browser.ico",
+      "include": "build/installer.nsh"
+    },
+    "publish": [{ "provider": "github", "owner": "Gotti23b", "repo": "QBIT-Browser", "releaseType": "release" }]
+  }
+}
