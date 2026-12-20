@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChatGPT (prueba)</title>
+<style>body{font-family:sans-serif;margin:0;padding:12px}#thread>div{margin:8px 0}textarea{width:90%;height:60px}</style></head>
+<body>
+<!-- Página que imita a ChatGPT para probar la IA integrada sin conexión a internet. -->
+<div id="thread"></div>
+<form id="composer" onsubmit="return false">
+  <textarea id="prompt-textarea" name="prompt-textarea" placeholder="Preguntá lo que quieras"></textarea>
+  <button id="send" data-testid="send-button" type="button" aria-label="Send prompt">Enviar</button>
+</form>
+<script>
+  const thread = document.getElementById("thread"), editor = document.getElementById("prompt-textarea"), send = document.getElementById("send");
+  const sync = () => { send.disabled = !editor.value.trim(); };
+  editor.addEventListener("input", sync); sync();
+  send.addEventListener("click", () => {
+    const text = editor.value.trim();
+    if (!text) return;
+    const user = document.createElement("div"); user.setAttribute("data-message-author-role", "user"); user.textContent = text; thread.append(user);
+    editor.value = ""; sync();
+    const stop = document.createElement("button"); stop.setAttribute("data-testid", "stop-button"); stop.textContent = "Stop"; document.getElementById("composer").append(stop);
+    const reply = document.createElement("div"); reply.setAttribute("data-message-author-role", "assistant");
+    const md = document.createElement("div"); md.className = "markdown"; reply.append(md);
+    setTimeout(() => { thread.append(reply); md.innerHTML = "<p>Respuesta de prueba:</p>"; }, 300);
+    setTimeout(() => { md.innerHTML = "<p>Respuesta de prueba: " + text.replace(/</g, "&lt;") + "</p><ul><li>uno</li><li>dos</li></ul>"; }, 900);
+    setTimeout(() => stop.remove(), 1300);
+  });
+</script>
+</body></html>
