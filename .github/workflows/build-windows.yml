@@ -111,7 +111,8 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           working-directory: android
-          script: gradle --no-daemon connectedDebugAndroidTest
+          # Si alguna prueba falla, se muestra el registro del emulador (logcat) en el log de la ejecución.
+          script: adb logcat -c; gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -v time | grep -iE "qbit|AndroidRuntime|TestRunner|ActivityTaskManager|chromium|cr_" | tail -400; exit 1)
       - name: Resultados de las pruebas
         if: always()
         uses: actions/upload-artifact@v4

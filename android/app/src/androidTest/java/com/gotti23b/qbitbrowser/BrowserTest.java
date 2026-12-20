@@ -14,7 +14,6 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 
-import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
 import org.junit.After;
@@ -30,7 +29,7 @@ import okhttp3.mockwebserver.MockWebServer;
 @RunWith(AndroidJUnit4.class)
 public class BrowserTest {
     private MockWebServer server;
-    private ActivityScenario<BrowserActivity> scenario;
+    private BrowserActivity activity;
     private Context context;
 
     @Before public void setUp() throws Exception {
@@ -42,17 +41,31 @@ public class BrowserTest {
     }
 
     @After public void tearDown() throws Exception {
-        if (scenario != null) scenario.close();
+        finish(activity);
         server.shutdown();
     }
 
     private String url(String path) { return server.url(path).toString(); }
 
+    /**
+     * Abre el navegador como lo hace Android con un vínculo de otra app. (ActivityScenario no se usa:
+     * no sigue bien a las pantallas "singleTask" como la del navegador.)
+     */
+    private BrowserActivity start(Intent intent) throws Exception {
+        intent.setClass(context, BrowserActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        activity = (BrowserActivity) inst().startActivitySync(intent);
+        waitFor("pantalla del navegador", 15000, () -> BrowserActivity.visible == activity);
+        return activity;
+    }
+
+    private static void finish(BrowserActivity a) throws InterruptedException {
+        if (a == null) return;
+        inst().runOnMainSync(a::finish);
+        waitFor("cerrar el navegador", 15000, a::isDestroyed);
+    }
+
     private BrowserActivity open(String path) throws Exception {
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url(path)), context, BrowserActivity.class);
-        scenario = ActivityScenario.launch(intent);
-        waitFor("pantalla del navegador", 15000, () -> BrowserActivity.visible != null);
-        BrowserActivity a = BrowserActivity.visible;
+        BrowserActivity a = start(new Intent(Intent.ACTION_VIEW, Uri.parse(url(path))));
         waitFor("carga de " + path, 20000, () -> a.current != null && ("Pagina " + path.replaceAll("[^a-zA-Z0-9]", "")).equals(a.current.web.getTitle()));
         return a;
     }
@@ -147,13 +160,12 @@ public class BrowserTest {
         BrowserActivity a = open("/uno");
         onMain(() -> { a.newTab(url("/dos"), false, true); return null; });
         waitFor("segunda pestaña", 20000, () -> "Pagina dos".equals(a.current.web.getTitle()));
-        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); // guarda la sesión
+        finish(a); // al salir guarda la sesión
+        activity = null;
         List<String> saved = Store.sessionUrls(context);
         assertEquals(2, saved.size());
         assertEquals(1, Store.sessionActive(context));
-        scenario.close();
-        scenario = ActivityScenario.launch(new Intent(context, BrowserActivity.class));
-        waitFor("pestañas recuperadas", 20000, () -> BrowserActivity.visible != null && BrowserActivity.visible.tabs.size() == 2
-                && BrowserActivity.visible.current != null && "Pagina dos".equals(BrowserActivity.visible.current.web.getTitle()));
+        BrowserActivity again = start(new Intent(Intent.ACTION_MAIN));
+        waitFor("pestañas recuperadas", 20000, () -> again.tabs.size() == 2 && again.current != null && "Pagina dos".equals(again.current.web.getTitle()));
     }
 }
