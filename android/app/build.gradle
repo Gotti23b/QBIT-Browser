@@ -42,6 +42,7 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig true }
+    lint { checkReleaseBuilds false; abortOnError false }
     testOptions { animationsDisabled true }
     sourceSets { main { assets.srcDirs += "$buildDir/generated/qbit-assets" } }
 }

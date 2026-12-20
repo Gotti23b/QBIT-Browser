@@ -28,7 +28,9 @@ public final class Urls {
 
     public static String searchUrl(String engine, String query) {
         String[] e = ENGINES.containsKey(engine) ? ENGINES.get(engine) : ENGINES.get("google");
-        return e[1] + URLEncoder.encode(query, StandardCharsets.UTF_8);
+        // encode(String, Charset) solo existe desde Android 13: se usa la versión con nombre.
+        try { return e[1] + URLEncoder.encode(query, StandardCharsets.UTF_8.name()); }
+        catch (java.io.UnsupportedEncodingException impossible) { return e[1] + Uri.encode(query); }
     }
 
     /** Dirección para cargar a partir de lo escrito: con esquema, con forma de sitio, o búsqueda. */
