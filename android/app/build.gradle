@@ -1,0 +1,68 @@
+plugins { id "com.android.application" }
+
+// La versión sale de ../../package.json (la misma que la app de Windows).
+def pkg = new groovy.json.JsonSlurper().parse(file("../../package.json"))
+def parts = pkg.version.tokenize(".").collect { it as int }
+
+android {
+    namespace "com.gotti23b.qbitbrowser"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.gotti23b.qbitbrowser"
+        minSdk 26
+        targetSdk 35
+        versionCode parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+        versionName pkg.version
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        // Clave fija para que las actualizaciones se instalen encima (secreto ANDROID_KEYSTORE en GitHub).
+        // Sin el secreto se usa la clave de depuración de la máquina que compila.
+        release {
+            def store = System.getenv("QBIT_KEYSTORE_FILE")
+            if (store) {
+                storeFile file(store)
+                storePassword System.getenv("QBIT_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("QBIT_KEY_ALIAS") ?: "qbit-browser"
+                keyPassword System.getenv("QBIT_KEY_PASSWORD") ?: System.getenv("QBIT_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (System.getenv("QBIT_KEYSTORE_FILE")) signingConfig signingConfigs.release
+        }
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("QBIT_KEYSTORE_FILE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig true }
+    lint { checkReleaseBuilds false; abortOnError false }
+    testOptions { animationsDisabled true }
+    sourceSets { main { assets.srcDirs += "$buildDir/generated/qbit-assets" } }
+}
+
+// ai-provider.js tiene una sola fuente: la extensión QBIT (repo Gotti23b/QBIT). `npm run extension`
+// la copia a ../../extension; acá se mete en la app para la IA integrada.
+def aiProvider = file("../../extension/ai-provider.js")
+tasks.register("copyAiProvider", Copy) {
+    doFirst { if (!aiProvider.exists()) throw new GradleException("Falta extension/ai-provider.js: corré `npm run extension` en la raíz del repo.") }
+    from aiProvider
+    into "$buildDir/generated/qbit-assets/ai"
+}
+preBuild.dependsOn("copyAiProvider")
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.12.1"
+    implementation "androidx.core:core:1.13.1"
+    androidTestImplementation "androidx.test:core:1.6.1"
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test:rules:1.6.1"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
+    androidTestImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
+}

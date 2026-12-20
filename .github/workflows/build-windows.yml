@@ -1,4 +1,4 @@
-name: QBIT Browser para Windows
+name: QBIT Browser para Windows y Android
 # Push a main → pruebas en Linux, instalador de Windows y publicación de la actualización
 # (Release v<version de package.json>). Si no cambiaste "version", arma pero no publica nada nuevo.
 on:
@@ -62,3 +62,89 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 14
+
+  android:
+    # APK de Android: compila, prueba en un emulador (navegador, descargas, IA y servicio para QBIT).
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Extensión QBIT (ai-provider.js para la IA integrada)
+        run: node scripts/fetch-extension.cjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Clave de firma (secreto ANDROID_KEYSTORE)
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            echo "$ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/qbit-browser.jks"
+            echo "QBIT_KEYSTORE_FILE=$RUNNER_TEMP/qbit-browser.jks" >> "$GITHUB_ENV"
+            echo "QBIT_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Sin el secreto ANDROID_KEYSTORE la APK se firma con una clave temporal y no se puede instalar encima de una versión anterior."
+          fi
+      - name: Compilar
+        working-directory: android
+        run: gradle --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest
+      - name: Habilitar KVM para el emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Pruebas en el emulador
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: android
+          # Si alguna prueba falla, se muestra el registro del emulador (logcat) en el log de la ejecución.
+          script: adb logcat -c; gradle --no-daemon connectedDebugAndroidTest || (adb logcat -d -v time | grep -iE "qbit|AndroidRuntime|TestRunner|ActivityTaskManager|chromium|cr_" | tail -400; exit 1)
+      - name: Resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: QBIT-Browser-Android-pruebas
+          path: android/app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
+      - name: Nombre de la APK
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p dist-android
+          cp android/app/build/outputs/apk/release/app-release.apk "dist-android/QBIT-Browser-Android-$VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QBIT-Browser-Android-APK
+          path: dist-android/*.apk
+          if-no-files-found: error
+          retention-days: 14
+  android-release:
+    # La APK va en el mismo Release que el instalador de Windows (v<versión>).
+    needs: [build, android]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: QBIT-Browser-Android-APK
+          path: dist-android
+      - name: Subir la APK al Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release upload "v$VERSION" dist-android/*.apk --clobber --repo "$GITHUB_REPOSITORY"
