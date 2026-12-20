@@ -363,12 +363,14 @@ public class BrowserActivity extends Activity {
         @Override public void onPageFinished(WebView view, String url) {
             tab.url = url;
             tab.progress = 100;
-            if (!tab.incognito && !Urls.isHome(url) && !url.startsWith("data:")) Store.addHistory(BrowserActivity.this, view.getTitle(), url);
+            if (!tab.incognito) Store.updateHistoryTitle(BrowserActivity.this, url, view.getTitle());
             if (tab == current) refreshChrome();
         }
 
+        // Cada navegación (también atrás/adelante, que Android puede traer de memoria sin recargar) va al historial.
         @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
             tab.url = url;
+            if (!isReload && !tab.incognito && !Urls.isHome(url) && !url.startsWith("data:")) Store.addHistory(BrowserActivity.this, view.getTitle(), url);
             if (tab == current) refreshChrome();
         }
 
